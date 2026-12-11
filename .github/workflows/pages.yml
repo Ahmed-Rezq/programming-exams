@@ -1,0 +1,45 @@
+name: Publish Programming Exams
+
+on:
+  push:
+    branches: [main]
+    paths: ['pages/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: programming-exams-github-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Assemble the student interface
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error \
+            'https://github.com/Ahmed-Rezq/programming-exams/releases/download/v1.0.0/programming-exams-public.zip' \
+            --output /tmp/programming-exams-public.zip
+          echo 'bb62b0b9f2c97f449214bd6a0e8c7ae319f475a3b13bf4b6437879bde2adf23e  /tmp/programming-exams-public.zip' | sha256sum --check
+          unzip -q /tmp/programming-exams-public.zip 'programming-exams/public/*' -d /tmp/exam-release
+          mkdir _site
+          cp -r /tmp/exam-release/programming-exams/public/questions _site/
+          cp /tmp/exam-release/programming-exams/public/{character,reactions}.webp _site/
+          cp pages/{index.html,app.js,styles.css,config.js} _site/
+          touch _site/.nojekyll
+          test "$(find _site/questions -type f -name '*.webp' | wc -l)" -eq 3278
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v4
+        id: deploy
