@@ -95,18 +95,25 @@ function home() {
     </section></div>`);
 }
 let nextExam;
+const codeInput = label => `<label>${label}<input name="accessCode" dir="ltr" required maxlength="24"
+  autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX"></label>`;
+const codeDisplay = code => `<div class="row"><strong>كود الدخول</strong>
+  <output class="question-points" dir="ltr" data-access-code>${escape(code)}</output>
+  ${action('نسخ الكود','copy-access-code')}<span role="status" data-copy-status></span></div>`;
 function login(mode) {
   view = mode;
   const registration = mode === 'register';
   show(`<section class="card form-card stack"><h2>${registration ? 'حساب طالب جديد' : 'دخول الطالب'}</h2>
-    <form class="stack" data-form="${mode}">
-    ${registration ? '<label>الاسم<input name="name" autocomplete="name" required minlength="2" maxlength="70"></label>' : ''}
-    <label>اسم المستخدم بالإنجليزي<input name="username" dir="ltr" autocomplete="username" required minlength="3" maxlength="32"></label>
-    <label>كلمة المرور<input name="password" type="password" autocomplete="${registration ? 'new-password' : 'current-password'}" required minlength="8" maxlength="128"></label>
+    <form class="stack" data-form="${registration ? 'register-code' : 'login-code'}">
+    ${registration ? '<label>اسمك<input name="name" autocomplete="name" required minlength="2" maxlength="70"></label>' : codeInput('كود الدخول')}
     <button class="btn" type="submit">${registration ? 'إنشاء الحساب' : 'دخول'}</button>
     </form>
     ${action(registration ? 'عندي حساب' : 'إنشاء حساب',registration ? 'login' : 'register')}
     </section>`);
+}
+async function continueAfterLogin() {
+  if(nextExam) { const id=nextExam; nextExam=null; await openExam(id); }
+  else home();
 }
 async function openExam(id) {
   if (!user || user.admin) { nextExam = id; login('login'); return; }
@@ -230,15 +237,18 @@ async function history() {
   show(`<div class="stack"><div class="row spread"><h2>نتائجي</h2>${action('الامتحانات','home')}</div>
     <p class="muted">${n(rows.length)} محاولة · ${n(new Set(rows.map(row=>row.exam)).size)} امتحان مختلف</p>${attemptTable(rows)}</div>`);
 }
-function account() {
+async function account() {
   clearInterval(poll);
   view='account';
+  const profile=user;
+  const code=profile.authMethod==='code' ? await api('account/access-code') : null;
+  if(view!=='account' || user!==profile) return;
   show(`<section class="card form-card stack"><div class="row spread"><h2>حسابي</h2>${action('الامتحانات','home')}</div>
     <dl class="student-details">
       <div><dt>الاسم</dt><dd>${escape(user.name)}</dd></div>
-      <div><dt>اسم المستخدم</dt><dd><bdi>${escape(user.username)}</bdi></dd></div>
-      <div><dt>كلمة المرور</dt><dd>مخفية</dd></div>
+      <div><dt>معرّف الحساب</dt><dd><bdi>${escape(user.username)}</bdi></dd></div>
     </dl>
+    ${code ? codeDisplay(code.accessCode) : '<p class="muted">الحساب مسجّل بنظام الدخول القديم.</p>'}
     <div><button class="btn danger-outline" type="button" data-action="confirm-account-delete">حذف حسابي</button></div>
   </section>`);
 }
@@ -250,10 +260,21 @@ function confirmAccountDelete(student) {
     <p class="notice">الحذف نهائي وبيمسح الحساب وكل المحاولات والدرجات المحفوظة.</p>
     <form class="stack" data-form="${admin ? 'delete-student' : 'delete-account'}" ${admin ? `data-id="${student.id}"` : ''}>
       ${admin
-        ? '<label>اكتب اسم المستخدم للتأكيد<input name="username" dir="ltr" required minlength="3" maxlength="32" autocomplete="off"></label>'
-        : '<label>كلمة المرور للتأكيد<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label>'}
+        ? '<label>اكتب معرّف الحساب للتأكيد<input name="username" dir="ltr" required minlength="3" maxlength="32" autocomplete="off"></label>'
+        : codeInput('كود الدخول للتأكيد')}
       <div class="row"><button class="btn danger" type="submit">حذف نهائي</button>
       ${action('إلغاء',admin ? 'history' : 'account')}</div>
+    </form>
+  </section>`);
+}
+function confirmReissueCode(student) {
+  view='confirm-reissue';
+  show(`<section class="card form-card stack"><h2>إصدار كود دخول جديد</h2>
+    <p><strong>${escape(student.name)}</strong> · <bdi>${escape(student.username)}</bdi></p>
+    <p class="notice">بعد إصدار الكود الجديد، هتنتهي جلسات دخول الطالب وهيستخدم الكود الجديد في المرة الجاية.</p>
+    <form class="stack" data-form="reissue-code" data-id="${student.id}">
+      <label>اكتب معرّف الحساب للتأكيد<input name="username" dir="ltr" required minlength="3" maxlength="32" autocomplete="off"></label>
+      <div class="row"><button class="btn" type="submit">إصدار الكود</button>${action('إلغاء','history')}</div>
     </form>
   </section>`);
 }
@@ -262,18 +283,21 @@ async function dashboard() {
   view='dashboard';
   const { students, attempts } = await api('admin/students');
   const student = students.find(row=>row.id===selectedStudent);
+  const code = student?.authMethod==='code' ? await api('admin/students/'+student.id+'/access-code') : null;
+  if(view!=='dashboard' || (student && selectedStudent!==student.id)) return;
   selectedStudentDetails = student;
   show(`<div class="stack more-gap"><div class="row spread"><h1>لوحة التحكم</h1><p class="muted">${n(students.length)} طالب · ${n(attempts.length)} محاولة</p></div>
-    ${students.length ? `<div class="card table-card"><table><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>المحاولات</th><th>امتحانات مختلفة</th><th>آخر محاولة</th><th>إجابات للمراجعة</th></tr></thead><tbody>
-      ${students.map(row=>`<tr><td>${action(escape(row.name),'student',`data-id="${row.id}"`)}</td><td><bdi>${escape(row.username)}</bdi></td><td>${n(row.attempts)}</td><td>${n(row.exams)}</td><td>${row.lastAttempt ? date(row.lastAttempt) : '—'}</td><td>${n(row.pending)}</td></tr>`).join('')}
+    ${students.length ? `<div class="card table-card"><table><thead><tr><th>الطالب</th><th>معرّف الحساب</th><th>طريقة الدخول</th><th>المحاولات</th><th>امتحانات مختلفة</th><th>آخر محاولة</th><th>إجابات للمراجعة</th></tr></thead><tbody>
+      ${students.map(row=>`<tr><td>${action(escape(row.name),'student',`data-id="${row.id}"`)}</td><td><bdi>${escape(row.username)}</bdi></td><td>${row.authMethod==='code' ? 'كود دخول' : 'باسورد قديم'}</td><td>${n(row.attempts)}</td><td>${n(row.exams)}</td><td>${row.lastAttempt ? date(row.lastAttempt) : '—'}</td><td>${n(row.pending)}</td></tr>`).join('')}
       </tbody></table></div>` : '<p class="card">لسه مفيش طلاب مسجلين.</p>'}
     ${student ? `<section class="card stack"><h2>${escape(student.name)}</h2><dl class="student-details">
-      <div><dt>اسم المستخدم</dt><dd><bdi>${escape(student.username)}</bdi></dd></div>
+      <div><dt>معرّف الحساب</dt><dd><bdi>${escape(student.username)}</bdi></dd></div>
       <div><dt>المحاولات</dt><dd>${n(student.attempts)}</dd></div>
       <div><dt>امتحانات مختلفة</dt><dd>${n(student.exams)}</dd></div>
       <div><dt>آخر محاولة</dt><dd>${student.lastAttempt ? date(student.lastAttempt) : '—'}</dd></div>
       <div><dt>إجابات للمراجعة</dt><dd>${n(student.pending)}</dd></div>
-    </dl><div><button class="btn danger-outline" type="button" data-action="confirm-student-delete">حذف حساب الطالب</button></div></section>` : ''}
+    </dl>${code ? codeDisplay(code.accessCode) : '<p class="muted">حساب باسورد قديم</p>'}
+    <div class="row">${action('إصدار كود جديد','confirm-reissue-code')}<button class="btn danger-outline" type="button" data-action="confirm-student-delete">حذف حساب الطالب</button></div></section>` : ''}
     <section class="stack"><div class="row spread"><h2>${student ? 'محاولات ' + escape(student.name) : 'كل المحاولات'}</h2>${student ? action('عرض الكل','student') : ''}</div>
     ${attemptTable(student ? attempts.filter(row=>row.student===student.id) : attempts,true)}</section></div>`);
 }
@@ -303,7 +327,20 @@ document.addEventListener('click', async event => {
     if (name==='login' || name==='register') login(name);
     if (name==='exam') await openExam(id);
     if (name==='history') await history();
-    if (name==='account' && !adminPage && user) account();
+    if (name==='account' && !adminPage && user) await account();
+    if (name==='continue-login') await continueAfterLogin();
+    if (name==='confirm-reissue-code' && adminPage && selectedStudentDetails) confirmReissueCode(selectedStudentDetails);
+    if (name==='copy-access-code') {
+      const codeRow=button.parentElement;
+      const output=codeRow.querySelector('[data-access-code]');
+      const status=codeRow.querySelector('[data-copy-status]');
+      try {
+        await navigator.clipboard.writeText(output.textContent);
+        status.textContent='تم النسخ';
+      } catch {
+        status.textContent='حدّد الكود وانسخه يدويًا';
+      }
+    }
     if (name==='confirm-account-delete' && !adminPage && user) confirmAccountDelete();
     if (name==='confirm-student-delete' && adminPage && selectedStudentDetails) confirmAccountDelete(selectedStudentDetails);
     if (name==='logout') {
@@ -366,7 +403,7 @@ root.addEventListener('submit', async event=>{
   button.disabled=true;
   try {
     if (mode==='delete-account') {
-      await api('account/delete',{password:data.password,confirm:true});
+      await api('account/delete',{accessCode:data.accessCode,confirm:true});
       updateSession(null);
       user=null;
       active=null;
@@ -387,15 +424,30 @@ root.addEventListener('submit', async event=>{
       root.insertAdjacentHTML('afterbegin','<p class="notice" role="status">تم حذف حساب الطالب ومحاولاته.</p>');
       return;
     }
+    if (mode==='reissue-code') {
+      const changed=await api('admin/students/'+form.dataset.id+'/access-code',{username:data.username});
+      view='issued-code';
+      show(`<section class="card form-card stack"><h2>الكود الجديد</h2><p>${escape(changed.name)}</p>
+        ${codeDisplay(changed.accessCode)}${action('الرجوع للطالب','history')}</section>`);
+      return;
+    }
     if (mode==='mark') {
       await api('admin/attempts/'+resultId,{question:form.dataset.id,score:Number(data.score)});
       result(await api('admin/attempts/'+resultId),true,true);
       return;
     }
-    user=await api(mode,data);
-    updateSession(user.token);
-    if(nextExam) { const id=nextExam; nextExam=null; await openExam(id); }
-    else home();
+    const signed=await api(mode,data);
+    const {accessCode,token,...profile}=signed;
+    user=profile;
+    updateSession(token);
+    if (mode==='register-code') {
+      view='issued-code';
+      show(`<section class="card form-card stack"><h2>حسابك جاهز يا ${escape(user.name)}</h2>
+        <p>احتفظ بالكود عشان تقدر تدخل بيه من أي جهاز.</p>
+        ${codeDisplay(accessCode)}${action('متابعة','continue-login')}</section>`);
+      return;
+    }
+    await continueAfterLogin();
   } catch(error) { button.disabled=false; showError(error); }
 });
 try {
