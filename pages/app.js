@@ -234,7 +234,11 @@ function account() {
   clearInterval(poll);
   view='account';
   show(`<section class="card form-card stack"><div class="row spread"><h2>حسابي</h2>${action('الامتحانات','home')}</div>
-    <p>${escape(user.name)}</p>
+    <dl class="student-details">
+      <div><dt>الاسم</dt><dd>${escape(user.name)}</dd></div>
+      <div><dt>اسم المستخدم</dt><dd><bdi>${escape(user.username)}</bdi></dd></div>
+      <div><dt>كلمة المرور</dt><dd>مخفية</dd></div>
+    </dl>
     <div><button class="btn danger-outline" type="button" data-action="confirm-account-delete">حذف حسابي</button></div>
   </section>`);
 }
