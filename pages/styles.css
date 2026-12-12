@@ -150,6 +150,7 @@ th { color:var(--muted); }
 .card-copy strong { font-size:1.04rem; }
 .card-copy .muted { font-size:.88rem; }
 .filter[aria-pressed="true"], .tag { color:var(--accent-ink); }
+.question-points { padding:4px 12px; border:1px solid var(--line); border-radius:10px; background:var(--mint); color:var(--accent-ink); white-space:nowrap; }
 input, textarea, select, .review { background:var(--white); border-color:var(--line); }
 .model { background:var(--model); border-inline-start:3px solid var(--accent-text); }
 .model strong { color:var(--accent-text); }

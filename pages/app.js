@@ -141,11 +141,14 @@ function question() {
   }
   show(`<div class="stack"><header class="exam-header stack">
     <div class="row spread"><h1>${escape(active.title)}</h1>${action('الامتحانات','home')}</div>
-    <div class="row spread"><span class="muted">سؤال ${n(questionIndex+1)} من ${n(active.count)}</span><span class="muted" id="question-progress">${active.mode==='essay' ? 'صححت ' + n(Object.keys(selfMarks).length) : 'جاوبت ' + n(filled)}</span></div>
+    <div class="row spread">
+      <div class="row"><span class="muted">سؤال ${n(questionIndex+1)} من ${n(active.count)}</span><strong class="question-points">درجة السؤال ${n(q.points)}</strong></div>
+      <span class="muted" id="question-progress">${active.mode==='essay' ? 'صححت ' + n(Object.keys(selfMarks).length) : 'جاوبت ' + n(filled)}</span>
+    </div>
     <progress max="${active.count}" value="${questionIndex+1}" aria-label="موقعك في الامتحان"></progress>
     </header>
     <div class="exam-grid"><section class="card stack">
-      <div class="row spread"><span class="tag">${escape(q.group)}</span><small class="muted">${n(q.points)} درجة · صفحة ${n(q.page)}</small></div>
+      <div class="row spread"><span class="tag">${escape(q.group)}</span><small class="muted">صفحة ${n(q.page)}</small></div>
       <a class="question-zoom" href="${PAGES_URL}questions/${escape(q.id)}.webp" target="_blank" rel="noopener" aria-label="افتح السؤال بالحجم الكامل">${art(q.id,q.text)}<small>تكبير السؤال</small></a>${controls}
       </section><aside aria-hidden="true"><div class="reaction pose-${questionIndex % 6}"></div></aside></div>
     <div class="row spread"><div class="row">${questionIndex ? action('السابق','previous') : ''}${questionIndex < active.count-1 ? action('التالي','next') : ''}</div>
