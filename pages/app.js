@@ -21,6 +21,7 @@ const score = row => `${n(row.score)} / ${n(row.max)}`;
 const date = value => time.format(new Date(value));
 const art = (id, text, loading = 'eager') => `<img class="question-art" src="${PAGES_URL}questions/${escape(id)}.webp" alt="${escape(text)}" loading="${loading}">`;
 const action = (label, name, attrs = '') => `<button class="btn secondary" type="button" data-action="${name}" ${attrs}>${label}</button>`;
+const mascot = (pose, style = '') => `<span class="mascot-sprite mascot-${pose} ${style}" aria-hidden="true"></span>`;
 let examMode = 'objective';
 let revealed = {}, selfMarks = {};
 let theme = localStorage.getItem('programming-exams-theme') ||
@@ -49,7 +50,7 @@ function show(markup) {
   root.innerHTML = markup;
   nav.innerHTML = adminPage
     ? `<a class="btn nav" href="${PAGES_URL}">صفحة الطالب</a><a class="btn nav" href="/signout-with-chatgpt?return_to=%2F">خروج</a>`
-    : (user && !user.admin ? '<button class="btn nav" data-action="history">نتائجي</button><button class="btn nav" data-action="logout">خروج</button>' : '<button class="btn nav" data-action="login">دخول الطالب</button>');
+    : (user && !user.admin ? '<button class="btn nav" data-action="history">نتائجي</button><button class="btn nav" data-action="account">حسابي</button><button class="btn nav" data-action="logout">خروج</button>' : '<button class="btn nav" data-action="login">دخول الطالب</button>');
   nav.insertAdjacentHTML('afterbegin','<button class="btn nav theme-toggle" type="button" data-action="theme"></button>');
   syncThemeToggle();
 }
@@ -65,26 +66,31 @@ function home() {
   view = 'home';
   const filtered = exams.filter(exam => (exam.mode || 'objective') === examMode &&
     (unit === 'all' || (unit === 'mixed' ? !exam.unit : exam.unit === Number(unit))));
+  const questionCount = filtered.reduce((total, exam) => total + exam.count, 0);
   const buttons = [['all','كل الامتحانات'], ...unitNames.map((name,i) => [String(i+1), 'الوحدة ' + n(i+1)]), ['mixed','التراكمي والشامل']];
   show(`<div class="stack more-gap"><section class="hero">
     <div class="hero-copy"><p class="eyebrow">الصف الثاني الثانوي · الترم الأول</p>
       <h1>البرمجة والذكاء الاصطناعي</h1>
       <p class="lead">${user && !user.admin ? 'أهلاً ' + escape(user.name) + '، اختار الامتحان وابدأ الحل.' : 'اختار درسًا أو امتحانًا شاملًا وراجع نتيجتك بعد التسليم.'}</p>
       <a href="#catalog" class="btn">اختار امتحان</a></div>
-      <div class="hero-visual"><img class="hero-art" src="${PAGES_URL}character.webp" alt=""></div>
+      <div class="hero-visual">
+        <img class="hero-art" src="./assets/exam-mascot-hero.webp" width="760" height="912" alt="" fetchpriority="high">
+        <p class="hero-count"><strong>${n(questionCount)}</strong> سؤال في العرض الحالي</p>
+      </div>
     </section>
     <section class="stack" id="catalog">
       <div class="row spread"><h2>بنك الامتحانات</h2><span class="muted">${n(filtered.length)} امتحان</span></div>
       <div class="exam-modes" role="group" aria-label="نوع الامتحان">
-        <button type="button" class="mode-card" data-action="mode" data-id="objective" aria-pressed="${examMode==='objective'}"><span class="mode-art pose-0" aria-hidden="true"></span><span><strong>الأسئلة الموضوعية</strong><small>اختيار من متعدد، صح وغلط، وتوصيل</small></span></button>
-        <button type="button" class="mode-card" data-action="mode" data-id="essay" aria-pressed="${examMode==='essay'}"><span class="mode-art pose-4" aria-hidden="true"></span><span><strong>الأسئلة المقالية</strong><small>اكتب إجابتك وقارنها بنموذج الكتاب</small></span></button>
+        <button type="button" class="mode-card" data-action="mode" data-id="objective" aria-pressed="${examMode==='objective'}"><span><strong>الأسئلة الموضوعية</strong><small>اختيار من متعدد، صح وغلط، وتوصيل</small></span>${mascot(2,'mode-art')}</button>
+        <button type="button" class="mode-card" data-action="mode" data-id="essay" aria-pressed="${examMode==='essay'}"><span><strong>الأسئلة المقالية</strong><small>اكتب إجابتك وقارنها بنموذج الكتاب</small></span>${mascot(5,'mode-art')}</button>
       </div>
       <div class="filters" aria-label="تصفية حسب الوحدة">${buttons.map(([key,label]) => `<button class="btn secondary filter" data-action="filter" data-id="${key}" aria-pressed="${key === unit}">${label}</button>`).join('')}</div>
       <div class="catalog">${filtered.map((exam,i) => `<button type="button" class="card exam-card" data-action="exam" data-id="${exam.id}">
-        <span class="card-art pose-${i%6}" aria-hidden="true"></span><span class="card-copy">
+        <span class="card-copy">
         <small class="tag">${exam.lesson ? 'الدرس ' + escape(exam.lesson) : exam.unit ? 'امتحان الوحدة' : 'امتحان شامل أو تراكمي'}</small>
         <strong>${escape(exam.title)}</strong>
-        <span class="muted">${n(exam.count)} سؤال${exam.lesson ? ' · ' + unitNames[exam.unit-1] : ''}</span></span>
+        <span class="exam-count"><strong>${n(exam.count)}</strong> سؤال</span></span>
+        ${mascot((i*5 + (examMode==='essay' ? 1 : 4))%12,'card-art')}
       </button>`).join('')}</div>
     </section></div>`);
 }
@@ -150,7 +156,7 @@ function question() {
     <div class="exam-grid"><section class="card stack">
       <div class="row spread"><span class="tag">${escape(q.group)}</span><small class="muted">صفحة ${n(q.page)}</small></div>
       <a class="question-zoom" href="${PAGES_URL}questions/${escape(q.id)}.webp" target="_blank" rel="noopener" aria-label="افتح السؤال بالحجم الكامل">${art(q.id,q.text)}<small>تكبير السؤال</small></a>${controls}
-      </section><aside aria-hidden="true"><div class="reaction pose-${questionIndex % 6}"></div></aside></div>
+      </section><aside aria-hidden="true">${mascot(questionIndex%12,'reaction')}</aside></div>
     <div class="row spread"><div class="row">${questionIndex ? action('السابق','previous') : ''}${questionIndex < active.count-1 ? action('التالي','next') : ''}</div>
       ${action('تسليم الامتحان','submit')}</div></div>`);
 }
@@ -224,10 +230,35 @@ async function history() {
   show(`<div class="stack"><div class="row spread"><h2>نتائجي</h2>${action('الامتحانات','home')}</div>
     <p class="muted">${n(rows.length)} محاولة · ${n(new Set(rows.map(row=>row.exam)).size)} امتحان مختلف</p>${attemptTable(rows)}</div>`);
 }
+function account() {
+  clearInterval(poll);
+  view='account';
+  show(`<section class="card form-card stack"><div class="row spread"><h2>حسابي</h2>${action('الامتحانات','home')}</div>
+    <p>${escape(user.name)}</p>
+    <div><button class="btn danger-outline" type="button" data-action="confirm-account-delete">حذف حسابي</button></div>
+  </section>`);
+}
+function confirmAccountDelete(student) {
+  const admin = Boolean(student);
+  view='confirm-delete';
+  show(`<section class="card form-card stack"><h2>${admin ? 'حذف حساب الطالب' : 'حذف حسابي'}</h2>
+    ${admin ? `<p><strong>${escape(student.name)}</strong> · <bdi>${escape(student.username)}</bdi></p>` : ''}
+    <p class="notice">الحذف نهائي وبيمسح الحساب وكل المحاولات والدرجات المحفوظة.</p>
+    <form class="stack" data-form="${admin ? 'delete-student' : 'delete-account'}" ${admin ? `data-id="${student.id}"` : ''}>
+      ${admin
+        ? '<label>اكتب اسم المستخدم للتأكيد<input name="username" dir="ltr" required minlength="3" maxlength="32" autocomplete="off"></label>'
+        : '<label>كلمة المرور للتأكيد<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"></label>'}
+      <div class="row"><button class="btn danger" type="submit">حذف نهائي</button>
+      ${action('إلغاء',admin ? 'history' : 'account')}</div>
+    </form>
+  </section>`);
+}
+let selectedStudentDetails;
 async function dashboard() {
   view='dashboard';
   const { students, attempts } = await api('admin/students');
   const student = students.find(row=>row.id===selectedStudent);
+  selectedStudentDetails = student;
   show(`<div class="stack more-gap"><div class="row spread"><h1>لوحة التحكم</h1><p class="muted">${n(students.length)} طالب · ${n(attempts.length)} محاولة</p></div>
     ${students.length ? `<div class="card table-card"><table><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>المحاولات</th><th>امتحانات مختلفة</th><th>آخر محاولة</th><th>إجابات للمراجعة</th></tr></thead><tbody>
       ${students.map(row=>`<tr><td>${action(escape(row.name),'student',`data-id="${row.id}"`)}</td><td><bdi>${escape(row.username)}</bdi></td><td>${n(row.attempts)}</td><td>${n(row.exams)}</td><td>${row.lastAttempt ? date(row.lastAttempt) : '—'}</td><td>${n(row.pending)}</td></tr>`).join('')}
@@ -238,7 +269,7 @@ async function dashboard() {
       <div><dt>امتحانات مختلفة</dt><dd>${n(student.exams)}</dd></div>
       <div><dt>آخر محاولة</dt><dd>${student.lastAttempt ? date(student.lastAttempt) : '—'}</dd></div>
       <div><dt>إجابات للمراجعة</dt><dd>${n(student.pending)}</dd></div>
-    </dl></section>` : ''}
+    </dl><div><button class="btn danger-outline" type="button" data-action="confirm-student-delete">حذف حساب الطالب</button></div></section>` : ''}
     <section class="stack"><div class="row spread"><h2>${student ? 'محاولات ' + escape(student.name) : 'كل المحاولات'}</h2>${student ? action('عرض الكل','student') : ''}</div>
     ${attemptTable(student ? attempts.filter(row=>row.student===student.id) : attempts,true)}</section></div>`);
 }
@@ -268,6 +299,9 @@ document.addEventListener('click', async event => {
     if (name==='login' || name==='register') login(name);
     if (name==='exam') await openExam(id);
     if (name==='history') await history();
+    if (name==='account' && !adminPage && user) account();
+    if (name==='confirm-account-delete' && !adminPage && user) confirmAccountDelete();
+    if (name==='confirm-student-delete' && adminPage && selectedStudentDetails) confirmAccountDelete(selectedStudentDetails);
     if (name==='logout') {
       await api('logout', {});
       updateSession(null); user=null; active=null; clearInterval(poll);
@@ -327,6 +361,28 @@ root.addEventListener('submit', async event=>{
   const button=form.querySelector('button[type=submit]');
   button.disabled=true;
   try {
+    if (mode==='delete-account') {
+      await api('account/delete',{password:data.password,confirm:true});
+      updateSession(null);
+      user=null;
+      active=null;
+      answers={};
+      revealed={};
+      selfMarks={};
+      nextExam=null;
+      resultId=null;
+      clearInterval(poll);
+      home();
+      root.insertAdjacentHTML('afterbegin','<p class="notice" role="status">تم حذف حسابك ومحاولاتك.</p>');
+      return;
+    }
+    if (mode==='delete-student') {
+      await api('admin/students/'+form.dataset.id+'/delete',{username:data.username});
+      selectedStudent=null;
+      await dashboard();
+      root.insertAdjacentHTML('afterbegin','<p class="notice" role="status">تم حذف حساب الطالب ومحاولاته.</p>');
+      return;
+    }
     if (mode==='mark') {
       await api('admin/attempts/'+resultId,{question:form.dataset.id,score:Number(data.score)});
       result(await api('admin/attempts/'+resultId),true,true);

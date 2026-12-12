@@ -37,6 +37,7 @@ jobs:
           cp -r /tmp/exam-release/programming-exams/public/questions _site/
           cp /tmp/exam-release/programming-exams/public/{character,reactions}.webp _site/
           cp pages/{index.html,app.js,styles.css,config.js} _site/
+          cp -r pages/assets _site/
           touch _site/.nojekyll
           test "$(find _site/questions -type f -name '*.webp' | wc -l)" -eq 3278
       - uses: actions/upload-pages-artifact@v3
