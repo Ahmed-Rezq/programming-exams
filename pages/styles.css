@@ -96,3 +96,78 @@ th { color:var(--muted); }
 }
 .question-zoom { display: block; color: var(--accent); }
 .question-zoom small { display: inline-block; margin-top: 5px; }
+
+:root {
+  --surface: #f4f7f8;
+  --accent-text: #00675a;
+  --accent-ink: #075646;
+  --model: #eaf4f1;
+  --error-bg: #fff0eb;
+  --error-ink: #862f24;
+  --notice-bg: #fff4d9;
+  --notice-ink: #604215;
+  background: var(--surface);
+  color: var(--ink);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #0b141c;
+  --white: #14242d;
+  --ink: #edf8f7;
+  --muted: #abc2c7;
+  --line: #33515c;
+  --accent: #127e6d;
+  --accent-text: #83e0c7;
+  --accent-ink: #a7f2dc;
+  --mint: #183e39;
+  --model: #193632;
+  --error-bg: #412925;
+  --error-ink: #ffc1af;
+  --notice-bg: #3b321c;
+  --notice-ink: #ffe2a6;
+  --focus: #efa366;
+}
+.shell-header { position: sticky; top: 0; z-index: 3; border-bottom: 1px solid #25434e; }
+.brand-character { width: 42px; height: 42px; border-radius: 13px; object-fit: cover; object-position: 76% 30%; border: 1px solid #6a9c96; }
+.btn.theme-toggle { border-color: #54737d; padding-inline: 11px; }
+.hero { background: radial-gradient(ellipse at 18% 65%,#174954 0%, #102e3e 42%, #0a1d29 74%); }
+.hero-visual { align-self: stretch; min-height: 100%; overflow: hidden; position: relative; }
+.hero-art { position: absolute; inset: 0; max-height: none; object-position: 70% 28%; }
+#catalog { scroll-margin-top: 92px; }
+.exam-modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.mode-card { display:grid; grid-template-columns:80px minmax(0,1fr); gap:14px; align-items:center; min-height:112px; padding:10px; border:1px solid var(--line); border-radius:17px; text-align:start; color:var(--ink); background:var(--white); }
+.mode-card[aria-pressed="true"] { background:var(--mint); border-color:var(--accent-text); }
+.mode-card strong, .mode-card small { display:block; }
+.mode-card strong { font-size:clamp(1.05rem,2.6vw,1.32rem); }
+.mode-card small { color:var(--muted); }
+.catalog { gap:16px; }
+.exam-card { grid-template-columns:minmax(0,1fr) minmax(0,1.65fr); align-content:stretch; align-items:stretch; gap:0; padding:0; min-height:175px; overflow:hidden; }
+.exam-card:hover, .mode-card:hover { border-color:var(--accent-text); }
+.card-art, .mode-art, .reaction { background-color:#0a1d29; background-image:url('https://ahmed-rezq.github.io/programming-exams/reactions.webp'); background-repeat:no-repeat; background-size:300% 200%; }
+.card-art { width:100%; min-height:100%; }
+.mode-art { display:block; height:85px; border-radius:10px; }
+.card-copy { display:grid; gap:8px; align-content:center; justify-items:start; padding:13px; }
+.card-copy strong { font-size:1.04rem; }
+.card-copy .muted { font-size:.88rem; }
+.filter[aria-pressed="true"], .tag { color:var(--accent-ink); }
+input, textarea, select, .review { background:var(--white); border-color:var(--line); }
+.model { background:var(--model); border-inline-start:3px solid var(--accent-text); }
+.model strong { color:var(--accent-text); }
+.error { color:var(--error-ink); background:var(--error-bg); }
+.notice { color:var(--notice-ink); background:var(--notice-bg); }
+.question-zoom, .result-number { color:var(--accent-text); }
+.question-art { background:#fff; }
+.self-assessment { margin:0; padding:10px 12px 12px; border:1px solid var(--line); border-radius:10px; min-inline-size:0; }
+.self-assessment legend { padding-inline:5px; }
+.student-details { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:12px; margin:0; }
+.student-details dt { color:var(--muted); }
+.student-details dd { margin:0; font-weight:650; }
+@media (max-width:560px) {
+  .bar { padding-block:6px; }
+  .hero { min-height:265px; grid-template-columns:1.45fr 1fr; }
+  .exam-modes { grid-template-columns:1fr; }
+  .mode-card { grid-template-columns:72px minmax(0,1fr); min-height:93px; }
+  .mode-art { height:72px; }
+  .exam-card { min-height:152px; }
+  .exam-grid > aside { width:82px; }
+}

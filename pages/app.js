@@ -21,6 +21,16 @@ const score = row => `${n(row.score)} / ${n(row.max)}`;
 const date = value => time.format(new Date(value));
 const art = (id, text, loading = 'eager') => `<img class="question-art" src="${PAGES_URL}questions/${escape(id)}.webp" alt="${escape(text)}" loading="${loading}">`;
 const action = (label, name, attrs = '') => `<button class="btn secondary" type="button" data-action="${name}" ${attrs}>${label}</button>`;
+let examMode = 'objective';
+let revealed = {}, selfMarks = {};
+let theme = localStorage.getItem('programming-exams-theme') ||
+  (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+document.documentElement.dataset.theme = theme;
+function syncThemeToggle() {
+  const button = nav.querySelector('[data-action="theme"]');
+  button.textContent = theme === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي';
+  button.setAttribute('aria-pressed', String(theme === 'dark'));
+}
 
 async function api(path, data) {
   const headers = new Headers();
@@ -39,7 +49,9 @@ function show(markup) {
   root.innerHTML = markup;
   nav.innerHTML = adminPage
     ? `<a class="btn nav" href="${PAGES_URL}">صفحة الطالب</a><a class="btn nav" href="/signout-with-chatgpt?return_to=%2F">خروج</a>`
-    : `${user && !user.admin ? '<button class="btn nav" data-action="history">نتائجي</button><button class="btn nav" data-action="logout">خروج</button>' : '<button class="btn nav" data-action="login">دخول الطالب</button>'}<a class="btn nav" href="${API_ORIGIN}/admin">لوحة التحكم</a>`;
+    : (user && !user.admin ? '<button class="btn nav" data-action="history">نتائجي</button><button class="btn nav" data-action="logout">خروج</button>' : '<button class="btn nav" data-action="login">دخول الطالب</button>');
+  nav.insertAdjacentHTML('afterbegin','<button class="btn nav theme-toggle" type="button" data-action="theme"></button>');
+  syncThemeToggle();
 }
 function showError(error) {
   root.querySelector('.error')?.remove();
@@ -51,22 +63,28 @@ function showError(error) {
 }
 function home() {
   view = 'home';
-  const filtered = exams.filter(exam => unit === 'all' || (unit === 'mixed' ? !exam.unit : exam.unit === Number(unit)));
+  const filtered = exams.filter(exam => (exam.mode || 'objective') === examMode &&
+    (unit === 'all' || (unit === 'mixed' ? !exam.unit : exam.unit === Number(unit))));
   const buttons = [['all','كل الامتحانات'], ...unitNames.map((name,i) => [String(i+1), 'الوحدة ' + n(i+1)]), ['mixed','التراكمي والشامل']];
   show(`<div class="stack more-gap"><section class="hero">
     <div class="hero-copy"><p class="eyebrow">الصف الثاني الثانوي · الترم الأول</p>
       <h1>البرمجة والذكاء الاصطناعي</h1>
       <p class="lead">${user && !user.admin ? 'أهلاً ' + escape(user.name) + '، اختار الامتحان وابدأ الحل.' : 'اختار درسًا أو امتحانًا شاملًا وراجع نتيجتك بعد التسليم.'}</p>
       <a href="#catalog" class="btn">اختار امتحان</a></div>
-      <img class="hero-art" src="${PAGES_URL}character.webp" alt="">
+      <div class="hero-visual"><img class="hero-art" src="${PAGES_URL}character.webp" alt=""></div>
     </section>
     <section class="stack" id="catalog">
-      <div class="row spread"><h2>الامتحانات</h2><span class="muted">${n(filtered.length)} امتحان</span></div>
+      <div class="row spread"><h2>بنك الامتحانات</h2><span class="muted">${n(filtered.length)} امتحان</span></div>
+      <div class="exam-modes" role="group" aria-label="نوع الامتحان">
+        <button type="button" class="mode-card" data-action="mode" data-id="objective" aria-pressed="${examMode==='objective'}"><span class="mode-art pose-0" aria-hidden="true"></span><span><strong>الأسئلة الموضوعية</strong><small>اختيار من متعدد، صح وغلط، وتوصيل</small></span></button>
+        <button type="button" class="mode-card" data-action="mode" data-id="essay" aria-pressed="${examMode==='essay'}"><span class="mode-art pose-4" aria-hidden="true"></span><span><strong>الأسئلة المقالية</strong><small>اكتب إجابتك وقارنها بنموذج الكتاب</small></span></button>
+      </div>
       <div class="filters" aria-label="تصفية حسب الوحدة">${buttons.map(([key,label]) => `<button class="btn secondary filter" data-action="filter" data-id="${key}" aria-pressed="${key === unit}">${label}</button>`).join('')}</div>
-      <div class="catalog">${filtered.map(exam => `<button type="button" class="card exam-card" data-action="exam" data-id="${exam.id}">
+      <div class="catalog">${filtered.map((exam,i) => `<button type="button" class="card exam-card" data-action="exam" data-id="${exam.id}">
+        <span class="card-art pose-${i%6}" aria-hidden="true"></span><span class="card-copy">
         <small class="tag">${exam.lesson ? 'الدرس ' + escape(exam.lesson) : exam.unit ? 'امتحان الوحدة' : 'امتحان شامل أو تراكمي'}</small>
         <strong>${escape(exam.title)}</strong>
-        <span class="muted">${n(exam.count)} سؤال${exam.lesson ? ' · ' + unitNames[exam.unit-1] : ''}</span>
+        <span class="muted">${n(exam.count)} سؤال${exam.lesson ? ' · ' + unitNames[exam.unit-1] : ''}</span></span>
       </button>`).join('')}</div>
     </section></div>`);
 }
@@ -91,9 +109,20 @@ async function openExam(id) {
   active = await api('exams/' + id);
   questionIndex = 0;
   answers = {};
+  revealed = {};
+  selfMarks = {};
   attemptId = crypto.randomUUID();
   question();
   window.scrollTo(0,0);
+}
+const selfOptions = [['full','إجابتي صحيحة'],['partial','صحيحة جزئيًا'],['none','إجابتي غير صحيحة']];
+function essayControls(q,answer) {
+  const model = revealed[q.id];
+  return `<label>إجابتك<textarea id="essay" rows="5" maxlength="3000" placeholder="اكتب الإجابة بأسلوبك" ${model ? 'readonly' : ''}>${escape(answer)}</textarea></label>
+    ${model ? `<div class="model" tabindex="-1" id="essay-model"><strong>الإجابة النموذجية من الكتاب · صفحة ${n(model.answerPage)}</strong><div>${escape(model.model)}</div></div>
+    <fieldset class="self-assessment"><legend>قارن إجابتك بنموذج الكتاب وحدد درجتك</legend><div class="row">
+      ${selfOptions.map(([key,label])=>`<button class="btn secondary option" type="button" data-action="self-mark" data-id="${key}" aria-pressed="${selfMarks[q.id]===key}">${label}</button>`).join('')}
+    </div></fieldset>` : `<button class="btn" type="button" data-action="reveal" ${String(answer || '').trim() ? '' : 'disabled'}>صحح إجابتك</button>`}`;
 }
 function question() {
   view = 'question';
@@ -102,7 +131,7 @@ function question() {
   const filled = Object.values(answers).filter(value => Array.isArray(value) ? value.some(Boolean) : String(value || '').trim()).length;
   let controls;
   if (q.kind === 'essay') {
-    controls = `<label>إجابتك<textarea id="essay" rows="5" maxlength="3000" placeholder="اكتب الإجابة بأسلوبك">${escape(selected)}</textarea></label>`;
+    controls = essayControls(q,selected);
   } else if (q.kind === 'match') {
     controls = `<div class="match-fields">${Array.from({length:q.rows},(_,i) => `<label>البند ${n(i+1)}
       <select data-match="${i}"><option value="">اختار حرف</option>${q.choices.map(ch=>`<option ${selected?.[i]===ch ? 'selected' : ''}>${escape(ch)}</option>`).join('')}</select></label>`).join('')}</div>`;
@@ -112,7 +141,7 @@ function question() {
   }
   show(`<div class="stack"><header class="exam-header stack">
     <div class="row spread"><h1>${escape(active.title)}</h1>${action('الامتحانات','home')}</div>
-    <div class="row spread"><span class="muted">سؤال ${n(questionIndex+1)} من ${n(active.count)}</span><span class="muted">جاوبت ${n(filled)}</span></div>
+    <div class="row spread"><span class="muted">سؤال ${n(questionIndex+1)} من ${n(active.count)}</span><span class="muted" id="question-progress">${active.mode==='essay' ? 'صححت ' + n(Object.keys(selfMarks).length) : 'جاوبت ' + n(filled)}</span></div>
     <progress max="${active.count}" value="${questionIndex+1}" aria-label="موقعك في الامتحان"></progress>
     </header>
     <div class="exam-grid"><section class="card stack">
@@ -123,9 +152,16 @@ function question() {
       ${action('تسليم الامتحان','submit')}</div></div>`);
 }
 async function submit(button) {
-  if (!confirm('تسلّم الامتحان وتعرض النتيجة؟ الأسئلة اللي سبتها هتتحسب من غير درجات.')) return;
+  if (active.mode==='essay' && Object.keys(selfMarks).length!==active.count) {
+    questionIndex = active.questions.findIndex(q=>!selfMarks[q.id]);
+    question();
+    window.scrollTo(0,0);
+    throw new Error('اكتب إجابتك وصحّحها في كل سؤال قبل التسليم.');
+  }
+  if (!confirm(active.mode==='essay' ? 'تحفظ نتيجة التصحيح الذاتي؟' :
+    'تسلّم الامتحان وتعرض النتيجة؟ الأسئلة اللي سبتها هتتحسب من غير درجات.')) return;
   button.disabled = true;
-  const data = await api('exams/' + active.id + '/submit', { id:attemptId, answers });
+  const data = await api('exams/' + active.id + '/submit', { id:attemptId, answers, selfMarks });
   active = null;
   result(data);
 }
@@ -150,7 +186,7 @@ function result(row, admin = false, polling = false) {
     ${action(admin ? 'رجوع للوحة التحكم' : 'نتائجي','history')}</div>
     <p class="result-number">${score(row)}</p>
     <p class="muted">${date(row.date)}</p>
-    ${row.pending ? `<p class="notice">دي الدرجة الحالية. فيه ${n(row.pending)} إجابة قيد التصحيح أو مراجعة المدرّس.</p>` : '<p>النتيجة النهائية</p>'}
+    ${row.pending ? `<p class="notice">دي الدرجة الحالية. فيه ${n(row.pending)} إجابة قيد مراجعة المدرّس.</p>` : `<p>${row.exam.mode==='essay' ? 'نتيجة التصحيح الذاتي' : 'النتيجة النهائية'}</p>`}
     </section><section class="stack"><h2>مراجعة الإجابات</h2>${row.results.map(renderReview).join('')}</section></div>`);
   if (!admin && row.pending && !polling) startPolling(row.id);
 }
@@ -174,7 +210,7 @@ function startPolling(id) {
 function attemptTable(rows, admin = false) {
   if (!rows.length) return '<p class="muted">لسه مفيش محاولات.</p>';
   return `<div class="card table-card"><table><thead><tr><th>الامتحان</th><th>الدرجة</th><th>تاريخ الحل</th><th></th></tr></thead><tbody>
-    ${rows.map(row=>`<tr><td>${escape(row.title)}</td><td>${score(row)}${row.pending ? ' · قيد المراجعة' : ''}</td><td>${date(row.time)}</td>
+    ${rows.map(row=>`<tr><td>${escape(row.title)}${row.mode==='essay' ? ' · مقالي' : ''}</td><td>${score(row)}${row.pending ? ' · قيد المراجعة' : ''}</td><td>${date(row.time)}</td>
       <td>${action(admin ? 'مراجعة' : 'تفاصيل','result',`data-id="${row.id}"`)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 async function history() {
@@ -190,9 +226,16 @@ async function dashboard() {
   const { students, attempts } = await api('admin/students');
   const student = students.find(row=>row.id===selectedStudent);
   show(`<div class="stack more-gap"><div class="row spread"><h1>لوحة التحكم</h1><p class="muted">${n(students.length)} طالب · ${n(attempts.length)} محاولة</p></div>
-    ${students.length ? `<div class="card table-card"><table><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>المحاولات</th><th>امتحانات مختلفة</th><th>إجابات للمراجعة</th></tr></thead><tbody>
-      ${students.map(row=>`<tr><td>${action(escape(row.name),'student',`data-id="${row.id}"`)}</td><td><bdi>${escape(row.username)}</bdi></td><td>${n(row.attempts)}</td><td>${n(row.exams)}</td><td>${n(row.pending)}</td></tr>`).join('')}
+    ${students.length ? `<div class="card table-card"><table><thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>المحاولات</th><th>امتحانات مختلفة</th><th>آخر محاولة</th><th>إجابات للمراجعة</th></tr></thead><tbody>
+      ${students.map(row=>`<tr><td>${action(escape(row.name),'student',`data-id="${row.id}"`)}</td><td><bdi>${escape(row.username)}</bdi></td><td>${n(row.attempts)}</td><td>${n(row.exams)}</td><td>${row.lastAttempt ? date(row.lastAttempt) : '—'}</td><td>${n(row.pending)}</td></tr>`).join('')}
       </tbody></table></div>` : '<p class="card">لسه مفيش طلاب مسجلين.</p>'}
+    ${student ? `<section class="card stack"><h2>${escape(student.name)}</h2><dl class="student-details">
+      <div><dt>اسم المستخدم</dt><dd><bdi>${escape(student.username)}</bdi></dd></div>
+      <div><dt>المحاولات</dt><dd>${n(student.attempts)}</dd></div>
+      <div><dt>امتحانات مختلفة</dt><dd>${n(student.exams)}</dd></div>
+      <div><dt>آخر محاولة</dt><dd>${student.lastAttempt ? date(student.lastAttempt) : '—'}</dd></div>
+      <div><dt>إجابات للمراجعة</dt><dd>${n(student.pending)}</dd></div>
+    </dl></section>` : ''}
     <section class="stack"><div class="row spread"><h2>${student ? 'محاولات ' + escape(student.name) : 'كل المحاولات'}</h2>${student ? action('عرض الكل','student') : ''}</div>
     ${attemptTable(student ? attempts.filter(row=>row.student===student.id) : attempts,true)}</section></div>`);
 }
@@ -206,7 +249,18 @@ document.addEventListener('click', async event => {
       return;
     }
     const {action: name, id}=button.dataset;
+    if (name==='theme') {
+      theme = theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = theme;
+      localStorage.setItem('programming-exams-theme',theme);
+      syncThemeToggle();
+    }
     if (name==='home') home();
+    if (name==='mode') {
+      examMode=id;
+      home();
+      root.querySelector('[data-action="mode"][aria-pressed="true"]').focus();
+    }
     if (name==='filter') { unit=id; home(); document.querySelector('#catalog').scrollIntoView({block:'start'}); root.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true}); }
     if (name==='login' || name==='register') login(name);
     if (name==='exam') await openExam(id);
@@ -218,6 +272,33 @@ document.addEventListener('click', async event => {
     }
     if (name==='previous' || name==='next') { questionIndex += name==='next' ? 1 : -1; question(); window.scrollTo(0,0); }
     if (name==='submit') await submit(button);
+    if (name==='reveal' && active?.mode==='essay') {
+      const exam = active;
+      const q = exam.questions[questionIndex];
+      const answer = answers[q.id];
+      if (!String(answer || '').trim()) return;
+      const textarea = root.querySelector('#essay');
+      button.disabled = true;
+      textarea.readOnly = true;
+      try {
+        const model = await api('exams/' + exam.id + '/reveal', {question:q.id,answer});
+        if (active!==exam) return;
+        revealed[q.id] = model;
+        if (view==='question' && active.questions[questionIndex]===q) {
+          question();
+          root.querySelector('#essay-model').focus();
+        }
+      } finally {
+        if (textarea.isConnected) textarea.readOnly = false;
+      }
+    }
+    if (name==='self-mark' && active?.mode==='essay') {
+      const q = active.questions[questionIndex];
+      if (!revealed[q.id]) return;
+      selfMarks[q.id] = id;
+      root.querySelectorAll('[data-action="self-mark"]').forEach(el=>el.setAttribute('aria-pressed', String(el===button)));
+      root.querySelector('#question-progress').textContent = 'صححت ' + n(Object.keys(selfMarks).length);
+    }
     if (name==='student') { selectedStudent=id; await dashboard(); }
     if (name==='result') result(await api((adminPage ? 'admin/' : '') + 'attempts/'+id),adminPage);
   } catch(error) { button.disabled=false; showError(error); }
@@ -225,7 +306,11 @@ document.addEventListener('click', async event => {
 root.addEventListener('input',event=>{
   if (!active || view!=='question') return;
   const q=active.questions[questionIndex];
-  if (event.target.id==='essay') answers[q.id]=event.target.value;
+  if (event.target.id==='essay') {
+    answers[q.id]=event.target.value;
+    const reveal = root.querySelector('[data-action="reveal"]');
+    if (reveal) reveal.disabled = !event.target.value.trim();
+  }
   if (event.target.dataset.match !== undefined) {
     answers[q.id] ||= Array(q.rows).fill(null);
     answers[q.id][Number(event.target.dataset.match)] = event.target.value || null;
@@ -251,7 +336,7 @@ root.addEventListener('submit', async event=>{
   } catch(error) { button.disabled=false; showError(error); }
 });
 try {
-  [user,exams]=await Promise.all([api('me'),api('exams')]);
+  [user,exams]=await Promise.all([api('me'),adminPage ? [] : api('exams')]);
   if (adminPage) {
     if (!user?.admin) throw new Error('لوحة الإدارة خاصة بالأدمن.');
     await dashboard();
